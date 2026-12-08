@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -180,7 +179,7 @@
           </div>
           <div>
             <label class="block text-[11px] font-semibold uppercase tracking-wider text-brand-muted mb-1.5">Valor (R$) *</label>
-            <input type="number" step="0.01" min="0" id="app-price" required class="w-full px-3 py-2 rounded-xl border border-brand-border focus:border-brand-accent focus:outline-none text-sm font-semibold text-brand-ink bg-brand-bg/60 focus:bg-white transition" />
+            <input type="number" step="0.01" min="0" id="app-price" required oninput="updateRemainingDepositPreview('new')" class="w-full px-3 py-2 rounded-xl border border-brand-border focus:border-brand-accent focus:outline-none text-sm font-semibold text-brand-ink bg-brand-bg/60 focus:bg-white transition" />
           </div>
           <div>
             <label class="block text-[11px] font-semibold uppercase tracking-wider text-brand-muted mb-1.5">Pagamento</label>
@@ -885,7 +884,7 @@
           </div>
           <div>
             <label class="block text-[11px] font-semibold uppercase tracking-wider text-brand-muted mb-1">Valor (R$) *</label>
-            <input type="number" step="0.01" min="0" id="edit-app-price" required class="w-full px-3 py-2 rounded-xl border border-brand-border focus:border-brand-accent focus:outline-none text-sm font-semibold" />
+            <input type="number" step="0.01" min="0" id="edit-app-price" required oninput="updateRemainingDepositPreview('edit')" class="w-full px-3 py-2 rounded-xl border border-brand-border focus:border-brand-accent focus:outline-none text-sm font-semibold" />
           </div>
         </div>
 
@@ -1302,7 +1301,6 @@
       const completedCount = dayApps.filter(a => a.status === 'concluido').length;
       const scheduledCount = dayApps.filter(a => a.status === 'agendado').length;
 
-      // Calculate total booked minutes on this day
       let bookedMinutes = 0;
       dayApps.forEach(app => {
         const srv = state.servicos.find(s => s.id === app.serviceId);
@@ -1314,7 +1312,6 @@
       const totalAvailableMinutes = Math.max(60, endMins - startMins);
       const ratio = bookedMinutes / totalAvailableMinutes;
 
-      // Generate free slots on the grid
       const slotStep = Number(disp.slotMinutes || 90);
       const freeSlots = [];
       if (!blockedEntry && isWorkday) {
@@ -1612,7 +1609,6 @@
       const activeSection = document.getElementById(`tab-${tabName}`);
       if (activeSection) activeSection.classList.remove('hidden');
 
-      // Desktop Segmented Nav Styling
       document.querySelectorAll('.nav-btn').forEach(btn => {
         const isActive = btn.dataset.tab === tabName;
         btn.className = isActive
@@ -1620,7 +1616,6 @@
           : 'nav-btn px-3.5 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 text-brand-muted hover:text-brand-ink';
       });
 
-      // Mobile Nav Styling
       document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
         const isActive = btn.dataset.tab === tabName;
         btn.className = isActive
@@ -1693,12 +1688,10 @@
       const gridEl = document.getElementById('calendar-days-grid');
       let cellsHTML = '';
 
-      // Empty leading slots
       for (let i = 0; i < firstDayOfMonth; i++) {
         cellsHTML += `<div class="h-11 rounded-xl"></div>`;
       }
 
-      // Day buttons with Traffic Light Occupancy & Off-Days
       for (let day = 1; day <= daysInMonth; day++) {
         const ymd = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         const isSelected = state.selectedDate === ymd;
@@ -1746,7 +1739,6 @@
 
       gridEl.innerHTML = cellsHTML;
 
-      // Toggle "Ver todos os dias" button
       const showAllBtn = document.getElementById('btn-show-all-dates');
       if (state.selectedDate) {
         showAllBtn.classList.remove('hidden');
@@ -1834,15 +1826,13 @@
       const pStatus = app.paymentStatus || 'no_atendimento';
       const alreadyRecorded = Number(app.cashRecordedAmount || 0);
 
-      if (app.paymentReceived === true) return 0;
+      if (app.paymentReceived === true || app.fiadoSettled === true) return 0;
       if (pStatus === 'antecipado') return 0;
       if (pStatus === 'sinal') {
-        if (app.status === 'concluido' && app.paymentReceived === true) return 0;
         const dep = Number(app.depositAmount || 0);
         return Math.max(0, total - dep);
       }
       if (pStatus === 'pendente' || pStatus === 'fiado') {
-        if (app.fiadoSettled || app.paymentReceived === true) return 0;
         return Math.max(0, total - alreadyRecorded);
       }
       return app.status === 'concluido' ? 0 : Math.max(0, total - alreadyRecorded);
@@ -1854,13 +1844,6 @@
       if (pStatus === 'pendente' || pStatus === 'fiado') return true;
       if (pStatus === 'sinal' && app.status === 'concluido' && getAppointmentPendingAmount(app) > 0) return true;
       return false;
-    }
-      if (pStatus === 'fiado') {
-        if (app.fiadoSettled) return 0;
-        return total;
-      }
-      // no_atendimento
-      return app.status === 'concluido' ? 0 : total;
     }
 
     function toggleNewAppointmentForm(prefillTime = null) {
@@ -2076,6 +2059,7 @@
       if (selectedOption) {
         priceInput.value = Number(selectedOption.dataset.price || 0).toFixed(2);
       }
+      updateRemainingDepositPreview('edit');
     }
 
     function onEditDatetimeChange() {
@@ -2181,6 +2165,7 @@
       saveAllData();
       renderCalendar();
       renderAgenda();
+      renderFinance();
       closeEditAppointmentModal();
 
       if (wasRescheduled) {
@@ -2320,7 +2305,6 @@
         return;
       }
 
-      // Received now mode
       const enteredAmount = Math.max(0, parseFloat(document.getElementById('comp-receive-amount').value) || 0);
       const method = document.getElementById('comp-receive-method').value || app.payment || 'Pix';
       const total = Number(app.price || 0);
@@ -2402,6 +2386,7 @@
           saveAllData();
           renderCalendar();
           renderAgenda();
+          renderFinance();
           showToast('Agendamento removido.');
         }
       );
@@ -2416,7 +2401,6 @@
         labelEl.textContent = formatSelectedDateHuman(state.selectedDate);
       }
 
-      // Render Day Status & Quick Free Slots Bar when a specific date is selected
       if (state.selectedDate && dayStatusBar) {
         const occ = getDayOccupancyInfo(state.selectedDate);
         dayStatusBar.classList.remove('hidden');
@@ -2900,6 +2884,14 @@
 
     function renderFinance() {
       const totalIn = state.financas
+        .filter(f => f.type === 'entrada')
+        .reduce((acc, cur) => acc + Number(cur.amount || 0), 0);
+
+      const totalOut = state.financas
+        .filter(f => f.type === 'saida')
+        .reduce((acc, cur) => acc + Number(cur.amount || 0), 0);
+
+      const netBalance = totalIn - totalOut;
       const fiadoApps = state.agenda.filter(a => isAppointmentPaymentPending(a));
       const totalFiado = fiadoApps.reduce((acc, cur) => acc + getAppointmentPendingAmount(cur), 0);
 
@@ -3089,4 +3081,3 @@
   </script>
 </body>
 </html>
-```
